@@ -8,3 +8,4 @@
 *.bat
 *.sh
 publish/
+ClientPatch/

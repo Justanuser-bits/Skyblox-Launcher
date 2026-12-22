@@ -15,7 +15,7 @@ public class MainForm : Form
 #if DEBUG
     private const string CurrentVersion = "DEBUG";
 #else
-    private const string CurrentVersion = "1.0.6.3";
+    private const string CurrentVersion = "1.0.6.4";
 #endif
     private const string BaseUrl = "https://skyblox.co";
     private const string LauncherDownloadUrl = BaseUrl + "/clients/SkybloxLauncher.exe";
@@ -378,7 +378,7 @@ public class MainForm : Form
         try
         {
             UpdateStatus("Checking for updates...");
-            await CheckForLauncherUpdates();
+            if (await CheckForLauncherUpdates()) return;
 
             if (!Directory.Exists(AppDataFolder)) Directory.CreateDirectory(AppDataFolder);
             RegisterProtocol();
@@ -400,6 +400,20 @@ public class MainForm : Form
         {
             UpdateStatus($"Error: {ex.Message}");
         }
+    }
+
+    private static string FindVersionLine(string history, string prefix) =>
+        history.Split(new[] { '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries).Select(l => l.Trim()).FirstOrDefault(l => l.StartsWith(prefix)) ?? "";
+
+    private static void SaveVersionLine(string path, string line)
+    {
+        string prefix = line.Substring(0, line.IndexOf(':') + 1);
+        var lines = File.Exists(path) ? File.ReadAllLines(path).Select(l => l.Trim()).Where(l => l != "").ToList() : new List<string>();
+        int at = lines.FindIndex(l => l.StartsWith(prefix));
+        if (at >= 0) lines[at] = line;
+        else lines.Add(line);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllLines(path, lines);
     }
 
     private async Task<string> FetchDeployHistoryAsync(HttpClient client)
@@ -430,13 +444,13 @@ public class MainForm : Form
         return "";
     }
 
-    private async Task CheckForLauncherUpdates()
+    private async Task<bool> CheckForLauncherUpdates()
     {
         try
         {
             using var client = new HttpClient();
             string history = await FetchDeployHistoryAsync(client);
-            if (string.IsNullOrEmpty(history)) return;
+            if (string.IsNullOrEmpty(history)) return false;
 
             string prefix = OperatingSystem.IsMacOS() ? "LauncherOSX:" : "Launcher:";
             string remoteHash = "";
@@ -453,7 +467,7 @@ public class MainForm : Form
                 }
             }
 
-            if (string.IsNullOrEmpty(remoteHash)) return;
+            if (string.IsNullOrEmpty(remoteHash)) return false;
 
             string localHistoryPath = Path.Combine(AppDataFolder, "DeployHistory.txt");
             string localHash = "";
@@ -466,6 +480,8 @@ public class MainForm : Form
                 }
             }
 
+            if (string.IsNullOrEmpty(localHash)) SaveVersionLine(localHistoryPath, remoteHash);
+
             if (OperatingSystem.IsWindows() && !string.IsNullOrEmpty(localHash) && localHash != remoteHash)
             {
                 UpdateStatus("Updating launcher...");
@@ -477,12 +493,13 @@ public class MainForm : Form
                     await File.WriteAllBytesAsync(tmpPath, newExe);
 
                     if (!Directory.Exists(AppDataFolder)) Directory.CreateDirectory(AppDataFolder);
-                    await File.WriteAllTextAsync(localHistoryPath, history.Trim());
+                    SaveVersionLine(localHistoryPath, remoteHash);
 
                     string batch = $"@echo off\ntimeout /t 1\ndel \"{currentExe}\"\nmove \"{tmpPath}\" \"{currentExe}\"\nstart \"\" \"{currentExe}\"\nexit";
                     await File.WriteAllTextAsync("update.bat", batch);
                     Process.Start(new ProcessStartInfo("update.bat") { CreateNoWindow = true, UseShellExecute = false });
                     Application.Instance.AsyncInvoke(() => Application.Instance.Quit());
+                    return true;
                 }
             }
             else if (OperatingSystem.IsMacOS() && !string.IsNullOrEmpty(localHash) && localHash != remoteHash)
@@ -517,7 +534,7 @@ public class MainForm : Form
                         if (Directory.Exists(newAppPath))
                         {
                             if (!Directory.Exists(AppDataFolder)) Directory.CreateDirectory(AppDataFolder);
-                            await File.WriteAllTextAsync(localHistoryPath, history.Trim());
+                            SaveVersionLine(localHistoryPath, remoteHash);
 
                             string scriptPath = Path.Combine(AppDataFolder, "update.sh");
                             string scriptContent = $@"#!/bin/bash
@@ -534,17 +551,19 @@ rm -f ""$0""
 
                             Process.Start(new ProcessStartInfo("/bin/bash", $"\"{scriptPath}\"") { UseShellExecute = false });
                             Application.Instance.AsyncInvoke(() => Application.Instance.Quit());
+                            return true;
                         }
                     }
                 }
             }
         }
         catch { }
+        return false;
     }
 
     private async Task InstallAllMissingClients()
     {
-        string[] years = { "2013", "2014", "2015", "2016", "2017", "2018", "2019", "2020", "2021", "2022" };
+        string[] years = { "2013", "2014", "2015", "2016", "2017", "2018", "2019", "2020", "2021", "2022", "2023" };
 
         using var client = new HttpClient();
         string remoteHistory = await FetchDeployHistoryAsync(client);
@@ -577,25 +596,10 @@ rm -f ""$0""
 
             if (!isTargetYear && !isRepairMode && !clientExists) continue;
 
-            string remoteHash = "";
-            if (!string.IsNullOrEmpty(remoteHistory))
-            {
-                foreach (var line in remoteHistory.Split(new[] { '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries))
-                {
-                    if (line.StartsWith(years[i] + ":")) { remoteHash = line.Trim(); break; }
-                }
-            }
+            string remoteHash = FindVersionLine(remoteHistory, years[i] + ":");
+            string localHash = FindVersionLine(localHistory, years[i] + ":");
 
-            string localHash = "";
-            if (!string.IsNullOrEmpty(localHistory))
-            {
-                foreach (var line in localHistory.Split(new[] { '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries))
-                {
-                    if (line.StartsWith(years[i] + ":")) { localHash = line.Trim(); break; }
-                }
-            }
-
-            bool hashMismatch = !string.IsNullOrEmpty(remoteHash) && remoteHash != localHash;
+            bool hashMismatch = remoteHash != "" && remoteHash != localHash;
 
             if (!clientExists || (isRepairMode && isTargetYear) || hashMismatch)
             {
@@ -621,6 +625,8 @@ rm -f ""$0""
                 ZipFile.ExtractToDirectory(zip, path);
                 File.Delete(zip);
 
+                if (remoteHash != "") SaveVersionLine(localHistoryPath, remoteHash);
+
                 if (OperatingSystem.IsMacOS() || OperatingSystem.IsLinux())
                 {
                     try
@@ -631,11 +637,6 @@ rm -f ""$0""
                     catch { }
                 }
             }
-        }
-
-        if (!string.IsNullOrEmpty(remoteHistory))
-        {
-            await File.WriteAllTextAsync(localHistoryPath, remoteHistory.Trim());
         }
     }
 
@@ -683,6 +684,7 @@ rm -f ""$0""
             : $"{BaseUrl}/game/PlaceLauncher.ashx?placeid={placeId}&ticket={ticket}";
 
         string args = $"-a \"{BaseUrl.Replace("https://", "http://")}/Login/Negotiate.ashx\" -j \"{joinUrl.Replace("https://", "http://")}\" -t \"{ticket}\"";
+        if (yearFlag == "2023") args = "--app " + args;
 
         try
         {
@@ -702,7 +704,8 @@ rm -f ""$0""
                 };
                 var process = Process.Start(psi);
 #if WINDOWS_PLATFORM
-                if (process != null && (year.Contains("2021") || year.Contains("2022") || year.Contains("2023")))
+                bool patchesItself = MemoryPatcher.PatchesItself(clientTarget);
+                if (process != null && !patchesItself && (year.Contains("2021") || year.Contains("2022") || year.Contains("2023")))
                 {
                     await Task.Run(() => MemoryPatcher.ApplyPatches(process, strictClusterFilter: year.Contains("2021")));
                 }

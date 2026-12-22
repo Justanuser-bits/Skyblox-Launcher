@@ -125,6 +125,21 @@ public static class MemoryPatcher
         (System.Text.Encoding.Unicode.GetBytes("rbxcdn.com"), System.Text.Encoding.Unicode.GetBytes("skyblox.co")),
     };
 
+    public static bool PatchesItself(string exePath)
+    {
+        try
+        {
+            using var file = File.OpenRead(exePath);
+            byte[] headers = new byte[1024];
+            int read = file.ReadAtLeast(headers, headers.Length, false);
+            return IndexOf(headers, System.Text.Encoding.ASCII.GetBytes(".skyblox"), 0, read) != -1;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
     public static bool IsPacked(string exePath)
     {
         try
