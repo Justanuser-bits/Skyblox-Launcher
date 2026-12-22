@@ -700,7 +700,13 @@ rm -f ""$0""
                     WorkingDirectory = Path.GetDirectoryName(clientTarget),
                     UseShellExecute = false
                 };
-                Process.Start(psi);
+                var process = Process.Start(psi);
+#if WINDOWS_PLATFORM
+                if (process != null && (year.Contains("2021") || year.Contains("2022") || year.Contains("2023")))
+                {
+                    await Task.Run(() => MemoryPatcher.ApplyPatches(process, strictClusterFilter: year.Contains("2021")));
+                }
+#endif
             }
             else if (OperatingSystem.IsMacOS())
             {
