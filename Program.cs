@@ -36,6 +36,7 @@ public static class Program
                         (q["2019"] == "true" || q["year"] == "2019") ? "2019" :
                         (q["2018"] == "true" || q["year"] == "2018") ? "2018" :
                         (q["2017"] == "true" || q["year"] == "2017") ? "2017" :
+                        (q["2016E"] == "true" || string.Equals(q["year"], "2016E", StringComparison.OrdinalIgnoreCase)) ? "2016E" :
                         (q["2015"] == "true" || q["year"] == "2015") ? "2015" :
                         (q["2014"] == "true" || q["year"] == "2014") ? "2014" :
                         (q["2013"] == "true" || q["year"] == "2013") ? "2013" : "2016";

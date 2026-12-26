@@ -20,6 +20,7 @@ public class MainForm : Form
     private const string BaseUrl = "https://skyblox.co";
     private const string LauncherDownloadUrl = BaseUrl + "/clients/SkybloxLauncher.exe";
     private const string LauncherDownloadUrlMac = BaseUrl + "/clients/OSX/SkybloxLauncher-macOS.zip";
+    private static readonly bool UseMemoryPatcher = false;
     private const string DeployHistoryUrl = BaseUrl + "/clients/DeployHistory.txt";
     private const string DeployHistoryUrlMac = BaseUrl + "/clients/OSX/DeployHistory.txt";
 
@@ -58,7 +59,9 @@ public class MainForm : Form
         }
     }
 
-    private string CurrentYearFolder => Path.Combine(AppDataFolder, year.Contains("2023") ? "2023" : year.Contains("2022") ? "2022" : year.Contains("2021") ? "2021" : year.Contains("2020") ? "2020" : year.Contains("2019") ? "2019" : year.Contains("2018") ? "2018" : year.Contains("2017") ? "2017" : year.Contains("2015") ? "2015" : year.Contains("2014") ? "2014" : year.Contains("2013") ? "2013" : "2016");
+    private static readonly string[] ClientYears = { "2013", "2014", "2015", "2016E", "2016", "2017", "2018", "2019", "2020", "2021", "2022", "2023" };
+    private string ClientYear => ClientYears.FirstOrDefault(y => year.Contains(y, StringComparison.OrdinalIgnoreCase)) ?? "2016";
+    private string CurrentYearFolder => Path.Combine(AppDataFolder, ClientYear);
 
     private static string GetClientTarget(string yearFolder)
     {
@@ -563,7 +566,7 @@ rm -f ""$0""
 
     private async Task InstallAllMissingClients()
     {
-        string[] years = { "2013", "2014", "2015", "2016", "2017", "2018", "2019", "2020", "2021", "2022", "2023" };
+        string[] years = ClientYears;
 
         using var client = new HttpClient();
         string remoteHistory = await FetchDeployHistoryAsync(client);
@@ -573,12 +576,12 @@ rm -f ""$0""
 
         for (int i = 0; i < years.Length; i++)
         {
-            bool isTargetYear = this.year.Contains(years[i]);
+            bool isTargetYear = ClientYear == years[i];
             string path = Path.Combine(AppDataFolder, years[i]);
             string clientTarget = GetClientTarget(path);
             bool clientExists = ClientExists(clientTarget);
 
-            string urlZip = $"{BaseUrl}/clients/{years[i].Substring(2, 2)}client.zip";
+            string urlZip = $"{BaseUrl}/clients/{years[i].Substring(2)}client.zip";
             if (OperatingSystem.IsMacOS())
             {
                 string macUrl = $"{BaseUrl}/clients/OSX/{years[i]}/RobloxPlayer.zip";
@@ -678,7 +681,7 @@ rm -f ""$0""
             return;
         }
 
-        string? yearFlag = year.Contains("2023") ? "2023" : year.Contains("2022") ? "2022" : year.Contains("2021") ? "2021" : year.Contains("2020") ? "2020" : year.Contains("2019") ? "2019" : year.Contains("2018") ? "2018" : year.Contains("2017") ? "2017" : year.Contains("2015") ? "2015" : year.Contains("2014") ? "2014" : year.Contains("2013") ? "2013" : null;
+        string? yearFlag = ClientYear == "2016" ? null : ClientYear;
         string joinUrl = !string.IsNullOrEmpty(yearFlag)
             ? $"{BaseUrl}/game/PlaceLauncher.ashx?placeid={placeId}&ticket={ticket}&{yearFlag}=true"
             : $"{BaseUrl}/game/PlaceLauncher.ashx?placeid={placeId}&ticket={ticket}";
@@ -705,7 +708,7 @@ rm -f ""$0""
                 var process = Process.Start(psi);
 #if WINDOWS_PLATFORM
                 bool patchesItself = MemoryPatcher.PatchesItself(clientTarget);
-                if (process != null && !patchesItself && (year.Contains("2021") || year.Contains("2022") || year.Contains("2023")))
+                if (UseMemoryPatcher && process != null && !patchesItself && (year.Contains("2021") || year.Contains("2022") || year.Contains("2023")))
                 {
                     await Task.Run(() => MemoryPatcher.ApplyPatches(process, strictClusterFilter: year.Contains("2021")));
                 }
