@@ -19,6 +19,8 @@ public static class Program
 
             string? p = null;
             string? t = null;
+            string? job = null;
+            string? studio = null;
             string y = "2016";
 
             if (args.Length > 0 && args[0].StartsWith("sclient://", StringComparison.OrdinalIgnoreCase))
@@ -27,8 +29,10 @@ public static class Program
                 {
                     var uri = new Uri(args[0]);
                     var q = HttpUtility.ParseQueryString(uri.Query);
+                    if (uri.Host.Equals("studio", StringComparison.OrdinalIgnoreCase)) studio = q["year"];
                     p = q["place"] ?? q["placeId"];
                     t = q["ticket"];
+                    if (Guid.TryParse(q["jobId"], out var jobGuid)) job = jobGuid.ToString();
                     y = (q["2023"] == "true" || q["year"] == "2023") ? "2023" :
                         (q["2022"] == "true" || q["year"] == "2022") ? "2022" :
                         (q["2021"] == "true" || q["year"] == "2021") ? "2021" :
@@ -56,7 +60,7 @@ public static class Program
 
             var app = new Application(platform);
             File.AppendAllText(logPath, "Running application...\n");
-            app.Run(new MainForm(p, t, y));
+            app.Run(new MainForm(p, t, y, job, studio));
             File.AppendAllText(logPath, "Application exited cleanly.\n");
         }
         catch (Exception ex)

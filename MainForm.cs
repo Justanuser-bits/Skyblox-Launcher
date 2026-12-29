@@ -10,12 +10,12 @@ using Eto.Forms;
 
 namespace SkybloxLauncher;
 
-public class MainForm : Form
+public partial class MainForm : Form
 {
 #if DEBUG
     private const string CurrentVersion = "DEBUG";
 #else
-    private const string CurrentVersion = "1.0.6.4";
+    private const string CurrentVersion = "1.0.7";
 #endif
     private const string BaseUrl = "https://skyblox.co";
     private const string LauncherDownloadUrl = BaseUrl + "/clients/SkybloxLauncher.exe";
@@ -26,12 +26,14 @@ public class MainForm : Form
 
     private readonly string? placeId;
     private readonly string? ticket;
+    private readonly string? jobId;
     private readonly string year;
 
     private readonly Label status;
     private readonly ProgressBar progress;
     private readonly Label closeBtn;
     private readonly Label repairLink;
+    private readonly Label studioLink;
     private readonly Label footer;
 
     private bool isDarkMode = true;
@@ -183,12 +185,14 @@ public class MainForm : Form
 
     public MainForm() : this(null, null, "2016") { }
 
-    public MainForm(string? placeId, string? ticket, string year)
+    public MainForm(string? placeId, string? ticket, string year, string? jobId = null, string? studioYear = null)
     {
         string logPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Skyblox", "launcher_log.txt");
         File.AppendAllText(logPath, "MainForm ctor starting...\n");
         this.placeId = placeId;
         this.ticket = ticket;
+        this.jobId = jobId;
+        this.studioYear = StudioYears.Contains(studioYear) ? studioYear : null;
         this.year = year;
 
         Title = "Skyblox Launcher";
@@ -301,9 +305,21 @@ public class MainForm : Form
         };
         repairLink.MouseDown += (s, e) =>
         {
+            if (isBusy) return;
             isRepairMode = true;
-            Task.Run(StartLauncher);
+            Task.Run(RunLauncher);
         };
+
+        studioLink = new Label
+        {
+            Text = "Open Skyblox Studio",
+            Size = new Size(440, 18),
+            TextAlignment = TextAlignment.Center,
+            Font = Fonts.Sans(9),
+            Cursor = Cursors.Pointer,
+            Visible = false
+        };
+        studioLink.MouseDown += (s, e) => ShowStudioMenu();
 
         footer = new Label
         {
@@ -318,6 +334,7 @@ public class MainForm : Form
         layout.Add(status, 0, 125);
         layout.Add(progress, 70, 180);
         layout.Add(closeBtn, 405, 10);
+        layout.Add(studioLink, 0, 208);
         layout.Add(repairLink, 0, 230);
         layout.Add(footer, 0, 250);
 
@@ -329,7 +346,7 @@ public class MainForm : Form
         Shown += (s, e) =>
         {
             File.AppendAllText(logPath, "MainForm Shown event fired!\n");
-            Task.Run(StartLauncher);
+            Task.Run(RunLauncher);
         };
         File.AppendAllText(logPath, "MainForm ctor completed successfully!\n");
     }
@@ -343,6 +360,7 @@ public class MainForm : Form
         closeBtn.TextColor = text;
         footer.TextColor = Color.FromArgb(120, 120, 120);
         repairLink.TextColor = Color.FromArgb(100, 149, 237);
+        studioLink.TextColor = Color.FromArgb(100, 149, 237);
     }
 
     private void UpdateStatus(string message)
@@ -385,6 +403,12 @@ public class MainForm : Form
 
             if (!Directory.Exists(AppDataFolder)) Directory.CreateDirectory(AppDataFolder);
             RegisterProtocol();
+
+            if (studioYear != null)
+            {
+                await OpenStudio(studioYear);
+                return;
+            }
 
             await InstallAllMissingClients();
 
@@ -685,6 +709,7 @@ rm -f ""$0""
         string joinUrl = !string.IsNullOrEmpty(yearFlag)
             ? $"{BaseUrl}/game/PlaceLauncher.ashx?placeid={placeId}&ticket={ticket}&{yearFlag}=true"
             : $"{BaseUrl}/game/PlaceLauncher.ashx?placeid={placeId}&ticket={ticket}";
+        if (jobId != null) joinUrl = joinUrl.Replace("?placeid=", "?request=RequestGameJob&placeid=") + $"&gameId={jobId}&jobId={jobId}";
 
         string args = $"-a \"{BaseUrl.Replace("https://", "http://")}/Login/Negotiate.ashx\" -j \"{joinUrl.Replace("https://", "http://")}\" -t \"{ticket}\"";
         if (yearFlag == "2023") args = "--app " + args;
