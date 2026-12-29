@@ -1,5 +1,6 @@
 using DiscordRPC;
 using System;
+using System.IO;
 using System.Net.Http;
 using System.Threading.Tasks;
 using Newtonsoft.Json.Linq;
@@ -15,13 +16,14 @@ public static class DiscordManager
         try
         {
             client = new DiscordRpcClient("1557847926125105152");
+            client.OnError += (s, e) => LogError(e.Message);
             client.Initialize();
 
             Task.Run(() => SetPresenceAsync(placeId, year, ticket));
         }
         catch (Exception ex)
         {
-            Console.WriteLine("RPC Error: " + ex.Message);
+            LogError(ex.Message);
         }
     }
 
@@ -61,14 +63,23 @@ public static class DiscordManager
                 ID = placeId,
                 Size = 1,
                 Max = 100
-            },
-            Secrets = new Secrets
-            {
-                JoinSecret = $"sclient://join/?placeId={placeId}&year={year}"
             }
         };
 
-        client?.SetPresence(presence);
+        try
+        {
+            client?.SetPresence(presence);
+        }
+        catch (Exception ex)
+        {
+            LogError(ex.Message);
+        }
+    }
+
+    private static void LogError(string message)
+    {
+        string path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Skyblox", "launcher_log.txt");
+        try { File.AppendAllText(path, $"Discord status: {message}\n"); } catch (IOException) { }
     }
 
     public static void Shutdown()

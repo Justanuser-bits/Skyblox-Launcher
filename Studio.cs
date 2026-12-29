@@ -118,7 +118,7 @@ public partial class MainForm
         try
         {
             SetIndeterminate($"{action} {name}...");
-            await DownloadFile(client, $"{BaseUrl}/clients/{studio.Substring(2)}studio.zip", zip, name, action);
+            await DownloadFile(client, $"{BaseUrl}/clients/studio/{studio.Substring(2)}studio.zip", zip, name, action);
 
             SetIndeterminate($"Extracting {name}...");
             DeleteFolder(newFolder);
